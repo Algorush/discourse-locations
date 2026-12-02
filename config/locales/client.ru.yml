@@ -65,6 +65,23 @@ ru:
         help: "Отметить темы с местоположениями в этой категории на карте."
     map:
       search_placeholder: "Поиск"
+      layers:
+        topics: "Активные проекты"
+        users: "Люди рядом"
+      location_label: "Местоположение"
+      location_not_set: "Выберите местоположение"
+      use_location_radius: "Использовать радиус местоположения"
+      location_placeholder: "Введите город или адрес"
+      location_search_hint: "Найдите город, район или почтовый индекс."
+      location_radius: "Радиус: %{radius} км"
+      radius_label: "Радиус (км)"
+      edit_location: "Изменить местоположение"
+      save_location: "Применить"
+      use_my_location: "Моё местоположение"
+      show_remote_projects: "Показывать удалённые/глобальные проекты"
+      remote_projects: "Удалённые/глобальные проекты"
+      geolocation_denied: "Доступ к местоположению запрещён."
+      geolocation_unavailable: "Не удалось определить местоположение."
       search:
         name: "Название"
         username: "Имя пользователя"

@@ -48,6 +48,15 @@
   height: calc(100vh - 55px);
 }
 
+#main-outlet .locations-map-shell > .locations-map {
+  min-height: 480px;
+}
+
+#main-outlet .map-component {
+  height: calc(100vh - 180px);
+  min-height: 640px;
+}
+
 .user-main
   .about
   .primary
@@ -61,4 +70,27 @@
 
 .d-modal__body .locations-map {
   height: 350px;
+}
+
+.d-modal__body .map-location-modal__map .locations-map {
+  height: 100%;
+  min-height: 0;
+}
+
+@media (width <= 700px) {
+  .locations-map-shell--multiple {
+    grid-template-columns: minmax(0, 1fr);
+
+    > .map-layer-controls {
+      grid-column: 1;
+      grid-row: 1;
+      height: auto;
+      overflow: visible;
+    }
+
+    > .locations-map {
+      grid-column: 1;
+      grid-row: 2;
+    }
+  }
 }

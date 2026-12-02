@@ -101,4 +101,43 @@ RSpec.describe Locations::TopicQueryExtension do
       expect(list.topics).to contain_exactly(open_topic)
     end
   end
+
+  describe "location radius filter" do
+    it "filters standard topic lists to topics within the selected radius" do
+      category = Fabricate(:category)
+      nearby_topic = Fabricate(:topic, user: user, category: category)
+      distant_topic = Fabricate(:topic, user: user, category: category)
+      timestamp = Time.zone.now
+
+      Locations::TopicLocation.insert_all!(
+        [
+          {
+            topic_id: nearby_topic.id,
+            latitude: -39.3249758,
+            longitude: -72.1448361,
+            created_at: timestamp,
+            updated_at: timestamp
+          },
+          {
+            topic_id: distant_topic.id,
+            latitude: 34.0637362,
+            longitude: -118.3589376,
+            created_at: timestamp,
+            updated_at: timestamp
+          }
+        ]
+      )
+
+      list =
+        TopicQuery
+          .new(
+            user,
+            category: category.id.to_s,
+            location_radius: "-39.2780911,-72.2274364,50"
+          )
+          .list_latest
+
+      expect(list.topics).to contain_exactly(nearby_topic)
+    end
+  end
 end

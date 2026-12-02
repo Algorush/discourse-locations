@@ -10,7 +10,13 @@ import { parseGeoLocation } from "../lib/location-utilities";
 const NEW_TOPIC_KEY = "new_topic";
 
 function customFieldEnabled(value) {
-  return value === true || value === "true" || value === "t" || value === 1;
+  return (
+    value === true ||
+    value === "true" ||
+    value === "t" ||
+    value === 1 ||
+    value === "1"
+  );
 }
 
 export default {
@@ -47,9 +53,11 @@ export default {
           return true;
         }
         if (categoryId) {
-          const category = this.site.categories.find(
-            (item) => item.id === categoryId
-          );
+          const category =
+            this.category ||
+            this.site.categories.find(
+              (item) => String(item.id) === String(categoryId)
+            );
           if (
             category &&
             customFieldEnabled(category.custom_fields?.location_enabled)

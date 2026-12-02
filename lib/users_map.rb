@@ -1,5 +1,9 @@
 # frozen_string_literal: true
+require_relative "locations/radius_search"
+
 module DirectoryItemsControllerExtension
+  include Locations::RadiusSearch
+
   def index
     if params[:period] === "location"
       unless SiteSetting.enable_user_directory?
@@ -33,6 +37,15 @@ module DirectoryItemsControllerExtension
             )
           )
 
+      if params[:lat].present? || params[:lon].present? || params[:distance].present?
+        latitude, longitude, distance, units = location_radius_params
+        nearby_users =
+          Locations::UserLocation
+            .near([latitude, longitude], distance, units:)
+            .reselect(:user_id)
+        result = result.where(user_id: nearby_users)
+      end
+
       query_options =
         DiscoursePluginRegistry.apply_modifier(
           :locations_users_map_query_options,
@@ -62,6 +75,7 @@ module DirectoryItemsControllerExtension
       super
     end
   end
+
 end
 
 require_dependency "directory_items_controller"

@@ -63,6 +63,23 @@ es:
         help: "Marcar temas con ubicación en esta categoría en un mapa."
     map:
       search_placeholder: "Buscar"
+      layers:
+        topics: "Colaboraciones activas"
+        users: "Personas cerca"
+      location_label: "Ubicación"
+      location_not_set: "Elige una ubicación"
+      use_location_radius: "Usar el radio de ubicación"
+      location_placeholder: "Busca una ciudad o dirección"
+      location_search_hint: "Busca por ciudad, barrio o código postal."
+      location_radius: "Radio de %{radius} km"
+      radius_label: "Radio (km)"
+      edit_location: "Cambiar ubicación"
+      save_location: "Aplicar"
+      use_my_location: "Usar mi ubicación"
+      show_remote_projects: "Mostrar proyectos remotos/globales"
+      remote_projects: "Proyectos remotos/globales"
+      geolocation_denied: "Se denegó el permiso de ubicación."
+      geolocation_unavailable: "No se pudo determinar tu ubicación."
     topic_statuses:
       location:
         help: "Este tema tiene una ubicación.."

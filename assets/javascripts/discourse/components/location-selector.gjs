@@ -104,11 +104,11 @@ export default class LocationSelector extends Component {
   }
 
   initializeLocation() {
-    const locationAddress = this.args.location?.address;
+    const location = this.args.location;
+    const locationAddress = location?.address;
     if (locationAddress) {
-      // Create a location object from the existing address
       this.selectedLocation = {
-        address: locationAddress,
+        ...location,
         id: locationAddress, // Use address as ID for comparison
       };
     }
@@ -198,6 +198,7 @@ export default class LocationSelector extends Component {
         @allowedPlacements={{array "top-start" "bottom-start"}}
         @matchTriggerWidth={{true}}
         @matchTriggerMinWidth={{true}}
+        @hideCurrentLocationButton={{@hideCurrentLocationButton}}
         class="location-selector"
       >
         <:selection as |location|>

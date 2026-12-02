@@ -19,7 +19,8 @@ RSpec.describe UsersController do
         city: "London",
         countrycode: "gb"
       }
-      Locations::UserLocationStore.set(user:, location:)
+      user.custom_fields["geo_location"] = location.to_json
+      user.save_custom_fields
       user.custom_fields["department"] = "Engineering"
       user.save_custom_fields
 
@@ -34,8 +35,14 @@ RSpec.describe UsersController do
           .parsed_body
           .fetch("users")
           .index_by { |card| card.fetch("username") }
-      expect(cards.fetch(user.username).fetch("geo_location")).to eq(
-        location.stringify_keys
+      public_location = cards.fetch(user.username).fetch("geo_location")
+      expect(public_location).to eq(
+        Locations::UserLocationStore.public_fetch(user)
+      )
+      expect(public_location).not_to eq(location.stringify_keys)
+      expect(public_location).to include(
+        "city" => "London",
+        "countrycode" => "gb"
       )
       expect(cards.fetch(user_without_location.username)).not_to have_key(
         "geo_location"

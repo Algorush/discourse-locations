@@ -18,13 +18,17 @@ RSpec.describe PostSerializer do
   before do
     SiteSetting.location_enabled = true
     SiteSetting.public_user_custom_fields = "department"
-    Locations::UserLocationStore.set(user: post.user, location:)
+    post.user.custom_fields["geo_location"] = location.to_json
+    post.user.save_custom_fields
   end
 
   it "exposes the bespoke post location only when post locations are enabled" do
     SiteSetting.location_user_post = true
 
-    expect(serialized_post[:user_geo_location]).to eq(location)
+    expect(serialized_post[:user_geo_location]).to eq(
+      Locations::UserLocationStore.public_fetch(post.user)
+    )
+    expect(serialized_post[:user_geo_location]).not_to eq(location)
     expect(serialized_post.fetch(:user_custom_fields, {})).not_to include(
       "geo_location",
       :geo_location

@@ -14,18 +14,25 @@ import { i18n } from "discourse-i18n";
 import {
   addCircleMarkersToMap,
   addMarkersToMap,
+  addRadiusCircleToMap,
   generateMap,
   setupMap,
-} from "../lib/map-utilities";
+} from "../lib/map-utilities.js";
 import {
   buildUsersMapRequestParams,
   normalizeUsersMapRequestParams,
-} from "../lib/users-map-extension";
+} from "../lib/users-map-extension.js";
+import mapSearchLocation from "../services/map-search-location";
 
 export default class LocationMapComponent extends Component {
   @service siteSettings;
   @service store;
   @service session;
+  @service currentUser;
+
+  get mapSearchLocation() {
+    return mapSearchLocation;
+  }
 
   @tracked mapToggle = "expand";
   @tracked expanded = false;
@@ -41,14 +48,73 @@ export default class LocationMapComponent extends Component {
   @tracked usersMapActiveSurface = null;
   @tracked mapObjs = {};
   @tracked markers = null;
+  radiusCircle = null;
   @tracked searchFilter = "";
   @tracked searchFilterType = "name";
+  @tracked activeLayer = this.args.mapType === "userList" ? "users" : "topics";
+  @tracked showRemoteProjects = true;
+  @tracked remoteProjects = [];
+  @tracked geolocationError = null;
   showExpand = !this.args.disableExpand;
   runSetup = true;
 
+  get isTopicListType() {
+    return this.isMultipleLocations && this.activeLayer === "topics";
+  }
+
+  get userCoordinates() {
+    return this.mapSearchLocation.coordinates;
+  }
+
+  get searchRadius() {
+    return this.mapSearchLocation.radius;
+  }
+
+  get radiusSearchCoordinates() {
+    return this.mapSearchLocation.useLocationRadius
+      ? this.userCoordinates
+      : null;
+  }
+
+  get mapElementId() {
+    return this.args.mapElementId || "locations-map";
+  }
+
+  get isUserListType() {
+    return this.isMultipleLocations && this.activeLayer === "users";
+  }
+
+  get isMultipleLocations() {
+    return (
+      this.args.mapType === "topicList" || this.args.mapType === "userList"
+    );
+  }
+
+  get hasAlternativeUsersMapSurface() {
+    return this.isUserListType && this.usersMapActiveSurface !== null;
+  }
+
+  get canShowUsersLayer() {
+    return (
+      this.siteSettings.location_users_map &&
+      this.siteSettings.enable_user_directory &&
+      (!this.siteSettings.hide_user_profiles_from_public || this.currentUser)
+    );
+  }
+
+  @computed("args.category")
+  get showEditButton() {
+    return false;
+    // TODO
+    //return this.args.category && this.args.category.can_edit;
+  }
+
   @action
-  setup() {
-    this.getLocationData().then(() => {
+  async setup() {
+    this.geolocationError = null;
+    try {
+      this.mapSearchLocation.initializeFromProfile(this.currentUser);
+      await this.getLocationData();
       if (!Object.keys(this.mapObjs).length) {
         this.mapObjs = this.initializeMap();
       } else {
@@ -65,25 +131,9 @@ export default class LocationMapComponent extends Component {
 
       // TODO handle sidebar
       // triggered in sidebar-container component in layouts plugin
-    });
-  }
-
-  get isTopicListType() {
-    return this.args.mapType === "topicList";
-  }
-
-  get isUserListType() {
-    return this.args.mapType === "userList";
-  }
-
-  get isMultipleLocations() {
-    return (
-      this.args.mapType === "topicList" || this.args.mapType === "userList"
-    );
-  }
-
-  get hasAlternativeUsersMapSurface() {
-    return this.isUserListType && this.usersMapActiveSurface !== null;
+    } catch (error) {
+      this.geolocationError = error.message;
+    }
   }
 
   @action
@@ -147,8 +197,20 @@ export default class LocationMapComponent extends Component {
   async getLocationData() {
     const category = this.args.category;
 
-    if (this.args.mapType === "topicList") {
-      if (this.args.topicList) {
+    if (this.isTopicListType) {
+      if (this.radiusSearchCoordinates) {
+        const response = await ajax("locations/map/topics", {
+          data: {
+            lat: this.radiusSearchCoordinates.lat,
+            lon: this.radiusSearchCoordinates.lon,
+            distance: this.searchRadius,
+            units: "km",
+            category: category?.id,
+            no_subcategories: this.args.noSubcategories,
+          },
+        });
+        this.topicList = response;
+      } else if (this.args.topicList) {
         this.topicList = this.args.topicList;
       } else if (category) {
         let filter = `c/${category.slug}/${category.id}`;
@@ -168,11 +230,51 @@ export default class LocationMapComponent extends Component {
         let result = await ajax("map.json");
         this.topicList = result.topic_list;
       }
+
+      if (this.showRemoteProjects && !this.mapSearchLocation.useLocationRadius) {
+        const response = await ajax("locations/map/remote_projects", {
+          data: {
+            category: category?.id,
+            no_subcategories: this.args.noSubcategories,
+          },
+        });
+        this.remoteProjects = response.topics;
+      } else {
+        this.remoteProjects = [];
+      }
     }
 
-    if (this.args.mapType === "userList") {
+    if (this.isUserListType) {
       const params = buildUsersMapRequestParams(this.usersMapRequestParams);
+      if (this.radiusSearchCoordinates) {
+        params.lat = this.radiusSearchCoordinates.lat;
+        params.lon = this.radiusSearchCoordinates.lon;
+        params.distance = this.searchRadius;
+        params.units = "km";
+      }
       this.userList = await this.store.find("directoryItem", params);
+    }
+  }
+
+  @action
+  changeMapLayer(event) {
+    const layer = event.currentTarget.value;
+    if (layer === this.activeLayer) {
+      return;
+    }
+
+    this.activeLayer = layer;
+    this.searchFilter = "";
+    this.searchFilterType = "name";
+    this.usersMapActiveSurface = null;
+    this.setup();
+  }
+
+  @action
+  toggleRemoteProjects(event) {
+    this.showRemoteProjects = event.target.checked;
+    if (this.isTopicListType) {
+      this.setup();
     }
   }
 
@@ -180,19 +282,15 @@ export default class LocationMapComponent extends Component {
     this.filteredLocations = [];
     // gather map data and prepare raw marker data
     this.mapType = this.args.mapType;
+    if (this.isMultipleLocations) {
+      this.mapType = this.activeLayer === "topics" ? "topicList" : "userList";
+    }
     this.topic = this.args.topic;
     this.user = this.args.user;
 
-    if (
-      this.args.locations &&
-      this.locations.length !== this.args.locations.length
-    ) {
-      this.args.locations.forEach((l) => {
-        if (l && this.validGeoLocation(l)) {
-          this.locations.push(l);
-        }
-      });
-    }
+    this.locations = (this.args.locations || []).filter(
+      (location) => location && this.validGeoLocation(location)
+    );
 
     if (this.addTopicMarker(this.args.topic, this.locations)) {
       this.filteredLocations.push(this.topicMarker(this.args.topic));
@@ -366,7 +464,17 @@ export default class LocationMapComponent extends Component {
 
   validGeoLocation(geoLocation) {
     const geo = this.parseGeoLocation(geoLocation);
-    return !!(geo && geo.lat && geo.lon);
+    return (
+      !!geo &&
+      geo.lat !== null &&
+      geo.lat !== undefined &&
+      `${geo.lat}`.trim() !== "" &&
+      Number.isFinite(Number(geo.lat)) &&
+      geo.lon !== null &&
+      geo.lon !== undefined &&
+      `${geo.lon}`.trim() !== "" &&
+      Number.isFinite(Number(geo.lon))
+    );
   }
 
   topicMarker(topic) {
@@ -490,10 +598,11 @@ export default class LocationMapComponent extends Component {
     const mapObjs = this.mapObjs;
     const map = mapObjs.map;
     this.markers = this.addMarkers();
-    // const topic = this.args.topic;
     const category = this.args.category;
-    const zoom = this.zoom;
-    const center = this.args.center;
+    const zoom = this.args.zoom;
+    const center = this.args.center || (this.userCoordinates
+      ? [this.userCoordinates.lat, this.userCoordinates.lon]
+      : undefined);
     let boundingbox = null;
 
     if (
@@ -516,6 +625,25 @@ export default class LocationMapComponent extends Component {
 
     map.invalidateSize(false);
     setupMap(map, this.markers, boundingbox, zoom, center, this.siteSettings);
+    this.radiusCircle?.remove();
+    this.radiusCircle = null;
+
+    const radiusKm = Number(this.args.previewRadius);
+    const location = this.args.topic?.location?.geo_location;
+    if (
+      Number.isFinite(radiusKm) &&
+      radiusKm > 0 &&
+      this.validGeoLocation(location)
+    ) {
+      const { lat, lon } = this.parseGeoLocation(location);
+      this.radiusCircle = addRadiusCircleToMap(
+        map,
+        Number(lat),
+        Number(lon),
+        radiusKm
+      );
+      map.fitBounds(this.radiusCircle.getBounds(), { maxZoom: zoom || 14 });
+    }
     //map.invalidateSize();
   }
 
@@ -528,21 +656,15 @@ export default class LocationMapComponent extends Component {
       map.addControl(attribution);
     } else {
       if (
-        document.querySelector(".locations-map .leaflet-control-attribution")
-          ?.offsetParent
+        document
+          .getElementById(this.mapElementId)
+          ?.querySelector(".leaflet-control-attribution")?.offsetParent
       ) {
         map.removeControl(attribution);
       }
     }
 
     this.showAttribution = !this.showAttribution;
-  }
-
-  @computed("args.category")
-  get showEditButton() {
-    return false;
-    // TODO
-    //return this.args.category && this.args.category.can_edit;
   }
 
   @action
@@ -580,7 +702,10 @@ export default class LocationMapComponent extends Component {
 
   onMapLoad() {
     // find our container
-    const locationsMapDiv = document.getElementById("locations-map");
+    const locationsMapDiv = document.getElementById(this.mapElementId);
+    if (!locationsMapDiv) {
+      return;
+    }
 
     // check if there's a map in it
     const mapContainerDivs =
@@ -642,132 +767,193 @@ export default class LocationMapComponent extends Component {
 
   <template>
     <div
-      {{didInsert this.setup}}
-      {{didUpdate this.setup @category}}
-      {{didUpdate this.setup this.usersMapRequestParams}}
-      id="locations-map"
-      class="locations-map
-        {{if this.expanded 'expanded'}}
-        {{if this.hasAlternativeUsersMapSurface 'has-alternative-surface'}}"
+      class="locations-map-shell
+        {{if this.isMultipleLocations 'locations-map-shell--multiple'}}"
     >
-      {{#if this.showExpand}}
-        <button
-          class="widget-button btn btn-map map-expand"
-          type="button"
-          {{on "click" this.toggleExpand}}
-        >{{dIcon this.mapToggle}}</button>
-      {{/if}}
-      <button
-        class="widget-button btn btn-map map-attribution"
-        type="button"
-        {{on "click" this.toggleAttribution}}
-      >{{dIcon "info"}}</button>
-      {{#if this.showEditButton}}
-        <button
-          class="widget-button btn btn-map category-edit"
-          type="button"
-          {{on "click" this.editCategory}}
-        >{{dIcon "wrench"}}</button>
-      {{/if}}
-      <div class="map-search">
-        {{#if this.isMultipleLocations}}
-          {{#if this.isUserListType}}
-            <PluginOutlet
-              @name="locations-users-map-controls"
-              @outletArgs={{lazyHash
-                activeSurface=this.usersMapActiveSurface
-                requestParams=this.usersMapRequestParams
-                setActiveSurface=this.setUsersMapActiveSurface
-                setRequestParams=this.setUsersMapRequestParams
-              }}
-            />
-          {{/if}}
-          <input
-            type="text"
-            value={{this.searchFilter}}
-            {{on "input" this.filterLocations}}
-          />
-          <span class="search-filter-type">
-            <span>
-              <label for="name">
+      {{#if this.isMultipleLocations}}
+        <div class="map-layer-controls">
+          <div class="map-layer-buttons" role="group">
+            <button
+              aria-pressed={{this.isTopicListType}}
+              type="button"
+              value="topics"
+              {{on "click" this.changeMapLayer}}
+            >{{i18n "map.layers.topics"}}</button>
+            {{#if this.canShowUsersLayer}}
+              <button
+                aria-pressed={{this.isUserListType}}
+                type="button"
+                value="users"
+                {{on "click" this.changeMapLayer}}
+              >{{i18n "map.layers.users"}}</button>
+            {{/if}}
+          </div>
+          {{#if this.isTopicListType}}
+            {{#unless this.mapSearchLocation.useLocationRadius}}
+              <label class="map-remote-toggle">
                 <input
-                  type="radio"
-                  id="name"
-                  name="filter_type"
-                  value="name"
-                  {{on "input" this.changeFilterType}}
-                  checked="checked"
+                  checked={{this.showRemoteProjects}}
+                  type="checkbox"
+                  {{on "change" this.toggleRemoteProjects}}
                 />
-                {{i18n "map.search.name"}}
+                {{i18n "map.show_remote_projects"}}
               </label>
-            </span>
+              {{#if this.showRemoteProjects}}
+                {{#if this.remoteProjects.length}}
+                  <div class="map-remote-projects">
+                    <strong>{{i18n "map.remote_projects"}}</strong>
+                    <ul>
+                      {{#each this.remoteProjects as |project|}}
+                        <li>
+                          <a href="/t/{{project.slug}}/{{project.id}}">
+                            {{project.fancy_title}}
+                          </a>
+                        </li>
+                      {{/each}}
+                    </ul>
+                  </div>
+                {{/if}}
+              {{/if}}
+            {{/unless}}
+          {{/if}}
+          {{#if this.geolocationError}}
+            <div class="map-geolocation-error" role="alert">
+              {{this.geolocationError}}
+            </div>
+          {{/if}}
+        </div>
+      {{/if}}
+      <div
+        class="locations-map
+          {{if this.expanded 'expanded'}}
+          {{if this.hasAlternativeUsersMapSurface 'has-alternative-surface'}}"
+        id={{this.mapElementId}}
+        {{didInsert this.setup}}
+        {{didUpdate this.setup @category}}
+        {{didUpdate this.setup this.usersMapRequestParams}}
+        {{didUpdate this.setup this.mapSearchLocation.criteria}}
+        {{didUpdate this.setup @center}}
+        {{didUpdate this.setup @previewRadius}}
+      >
+        {{#if this.showExpand}}
+          <button
+            class="widget-button btn btn-map map-expand"
+            type="button"
+            {{on "click" this.toggleExpand}}
+          >{{dIcon this.mapToggle}}</button>
+        {{/if}}
+        <button
+          class="widget-button btn btn-map map-attribution"
+          type="button"
+          {{on "click" this.toggleAttribution}}
+        >{{dIcon "info"}}</button>
+        {{#if this.showEditButton}}
+          <button
+            class="widget-button btn btn-map category-edit"
+            type="button"
+            {{on "click" this.editCategory}}
+          >{{dIcon "wrench"}}</button>
+        {{/if}}
+        <div class="map-search">
+          {{#if this.isMultipleLocations}}
             {{#if this.isUserListType}}
-              <span>
-                <label for="username">
-                  <input
-                    type="radio"
-                    id="username"
-                    name="filter_type"
-                    value="username"
-                    {{on "input" this.changeFilterType}}
-                  />
-                  {{i18n "map.search.username"}}
-                </label>
-              </span>
+              <PluginOutlet
+                @name="locations-users-map-controls"
+                @outletArgs={{lazyHash
+                  activeSurface=this.usersMapActiveSurface
+                  requestParams=this.usersMapRequestParams
+                  setActiveSurface=this.setUsersMapActiveSurface
+                  setRequestParams=this.setUsersMapRequestParams
+                }}
+              />
             {{/if}}
-            {{#if this.isTopicListType}}
+            <input
+              type="text"
+              value={{this.searchFilter}}
+              {{on "input" this.filterLocations}}
+            />
+            <span class="search-filter-type">
               <span>
-                <label for="address">
+                <label for="name">
                   <input
-                    type="radio"
-                    id="address"
+                    checked="checked"
+                    id="name"
                     name="filter_type"
-                    value="address"
+                    type="radio"
+                    value="name"
                     {{on "input" this.changeFilterType}}
                   />
-                  {{i18n "map.search.address"}}
+                  {{i18n "map.search.name"}}
                 </label>
               </span>
-              <span>
-                <label for="street">
-                  <input
-                    type="radio"
-                    id="street"
-                    name="filter_type"
-                    value="street"
-                    {{on "input" this.changeFilterType}}
-                  />
-                  {{i18n "map.search.street"}}
-                </label>
-              </span>
-              <span>
-                <label for="city">
-                  <input
-                    type="radio"
-                    id="city"
-                    name="filter_type"
-                    value="city"
-                    {{on "input" this.changeFilterType}}
-                  />
-                  {{i18n "map.search.city"}}
-                </label>
-              </span>
-            {{/if}}
-          </span>
+              {{#if this.isUserListType}}
+                <span>
+                  <label for="username">
+                    <input
+                      id="username"
+                      name="filter_type"
+                      type="radio"
+                      value="username"
+                      {{on "input" this.changeFilterType}}
+                    />
+                    {{i18n "map.search.username"}}
+                  </label>
+                </span>
+              {{/if}}
+              {{#if this.isTopicListType}}
+                <span>
+                  <label for="address">
+                    <input
+                      id="address"
+                      name="filter_type"
+                      type="radio"
+                      value="address"
+                      {{on "input" this.changeFilterType}}
+                    />
+                    {{i18n "map.search.address"}}
+                  </label>
+                </span>
+                <span>
+                  <label for="street">
+                    <input
+                      id="street"
+                      name="filter_type"
+                      type="radio"
+                      value="street"
+                      {{on "input" this.changeFilterType}}
+                    />
+                    {{i18n "map.search.street"}}
+                  </label>
+                </span>
+                <span>
+                  <label for="city">
+                    <input
+                      id="city"
+                      name="filter_type"
+                      type="radio"
+                      value="city"
+                      {{on "input" this.changeFilterType}}
+                    />
+                    {{i18n "map.search.city"}}
+                  </label>
+                </span>
+              {{/if}}
+            </span>
+          {{/if}}
+        </div>
+        {{#if this.isUserListType}}
+          <PluginOutlet
+            @name="locations-users-map-surface"
+            @outletArgs={{lazyHash
+              activeSurface=this.usersMapActiveSurface
+              clearSearchFilter=this.clearSearchFilter
+              locations=this.filteredLocations
+              searchFilter=this.searchFilter
+              setActiveSurface=this.setUsersMapActiveSurface
+            }}
+          />
         {{/if}}
       </div>
-      {{#if this.isUserListType}}
-        <PluginOutlet
-          @name="locations-users-map-surface"
-          @outletArgs={{lazyHash
-            activeSurface=this.usersMapActiveSurface
-            clearSearchFilter=this.clearSearchFilter
-            locations=this.filteredLocations
-            searchFilter=this.searchFilter
-            setActiveSurface=this.setUsersMapActiveSurface
-          }}
-        />
-      {{/if}}
     </div>
   </template>
 }

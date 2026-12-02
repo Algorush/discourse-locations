@@ -105,6 +105,28 @@ acceptance(
 );
 
 acceptance(
+  "Composer (locations) | resolve string category ids when showing controls",
+  function (needs) {
+    needs.user({ username: "demetria_gutmann", id: 134 });
+    needs.site(buildSiteFixture({ defaultCategoryLocationEnabled: "1" }));
+    needs.settings({
+      location_enabled: true,
+      location_topic_default: "none",
+      default_composer_category: 11,
+    });
+
+    test("shows the location control for the enabled category", async function (assert) {
+      await openComposer();
+      const composer = this.container.lookup("service:composer");
+      composer.model.categoryId = "11";
+      await settled();
+
+      assert.dom(".composer-controls-location .add-location-btn").exists();
+    });
+  }
+);
+
+acceptance(
   "Composer (locations) | - show default location as user location when behaviour set",
   function (needs) {
     needs.user(userWithGeoLocation());

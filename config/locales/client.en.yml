@@ -65,6 +65,23 @@ en:
         help: "Mark topics with locations in this category on a map."
     map:
       search_placeholder: "Search"
+      layers:
+        topics: "Active Collaborations"
+        users: "People Nearby"
+      location_label: "Location"
+      location_not_set: "Choose a location"
+      use_location_radius: "Use location radius"
+      location_placeholder: "Search for a city or address"
+      location_search_hint: "Search by city, neighborhood, or postal code."
+      location_radius: "%{radius} km radius"
+      radius_label: "Radius (km)"
+      edit_location: "Change location"
+      save_location: "Apply"
+      use_my_location: "Use my location"
+      show_remote_projects: "Show Remote/Global projects"
+      remote_projects: "Remote/Global projects"
+      geolocation_denied: "Location permission was denied."
+      geolocation_unavailable: "Unable to determine your location."
       search:
         name: "Name"
         username: "Username"

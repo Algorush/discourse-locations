@@ -42,6 +42,12 @@ after_initialize do
   require_relative "lib/users_map"
 
   reloadable_patch { TopicQuery.prepend(Locations::TopicQueryExtension) }
+  TopicQuery.add_custom_filter(:location_radius) do |topics, topic_query|
+    Locations::TopicQueryExtension.filter_by_location_radius(
+      topics,
+      topic_query.options[:location_radius]
+    )
+  end
   reloadable_patch do
     User.singleton_class.prepend(Locations::UserCustomFieldPreloader)
   end
@@ -119,7 +125,7 @@ after_initialize do
   end
 
   add_to_serializer(:user, :geo_location) do
-    Locations::UserLocationStore.fetch(object)
+    Locations::UserLocationStore.public_fetch(object)
   end
 
   add_to_serializer(:current_user, :geo_location) do
@@ -130,18 +136,18 @@ after_initialize do
     :user_card,
     :geo_location,
     include_condition: -> do
-      Locations::UserLocationStore.fetch(object).present?
+      Locations::UserLocationStore.public_fetch(object).present?
     end
-  ) { Locations::UserLocationStore.fetch(object) }
+  ) { Locations::UserLocationStore.public_fetch(object) }
 
   add_to_serializer(
     :post,
     :user_geo_location,
     include_condition: -> do
       SiteSetting.location_user_post &&
-        Locations::UserLocationStore.fetch(object.user).present?
+        Locations::UserLocationStore.public_fetch(object.user).present?
     end
-  ) { Locations::UserLocationStore.fetch(object.user) }
+  ) { Locations::UserLocationStore.public_fetch(object.user) }
 
   PostRevisor.track_topic_field(:location) do |tc, location|
     category_supports_locations =

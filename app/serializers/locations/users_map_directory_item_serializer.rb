@@ -14,10 +14,12 @@ module ::Locations
         id: user.id,
         username: user.username,
         avatar_template: user.avatar_template,
-        geo_location: {
-          lat: object[:location_latitude],
-          lon: object[:location_longitude]
-        }
+        geo_location:
+          UserLocationStore.public_coordinates(
+            user.id,
+            object[:location_latitude],
+            object[:location_longitude]
+          )
       }
       payload[:name] = user.name if SiteSetting.enable_names?
       payload

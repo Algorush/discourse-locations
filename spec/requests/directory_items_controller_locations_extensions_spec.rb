@@ -51,7 +51,13 @@ RSpec.describe DirectoryItemsController do
               address: "London, United Kingdom"
             }.to_json
           )
-        Locations::UserLocationProcess.upsert(map_user.id)
+        Locations::UserLocation.insert!(
+          user_id: map_user.id,
+          latitude: 51.5074,
+          longitude: -0.1278,
+          created_at: Time.current,
+          updated_at: Time.current
+        )
         location_field.update!(
           value: {
             lat: "40.7128",
@@ -74,10 +80,12 @@ RSpec.describe DirectoryItemsController do
               "username" => map_user.username,
               "name" => map_user.name,
               "avatar_template" => map_user.avatar_template,
-              "geo_location" => {
-                "lat" => 51.5074,
-                "lon" => -0.1278
-              }
+              "geo_location" =>
+                Locations::UserLocationStore.public_coordinates(
+                  map_user.id,
+                  51.5074,
+                  -0.1278
+                ).stringify_keys
             }
           }
         )
@@ -91,7 +99,13 @@ RSpec.describe DirectoryItemsController do
           name: "geo_location",
           value: { lat: "51.5074", lon: "-0.1278" }.to_json
         )
-        Locations::UserLocationProcess.upsert(map_user.id)
+        Locations::UserLocation.insert!(
+          user_id: map_user.id,
+          latitude: 51.5074,
+          longitude: -0.1278,
+          created_at: Time.current,
+          updated_at: Time.current
+        )
         DirectoryItem.refresh_period!(:daily, force: true)
 
         SiteSetting.location_users_map = true
@@ -106,10 +120,12 @@ RSpec.describe DirectoryItemsController do
               "id" => map_user.id,
               "username" => map_user.username,
               "avatar_template" => map_user.avatar_template,
-              "geo_location" => {
-                "lat" => 51.5074,
-                "lon" => -0.1278
-              }
+              "geo_location" =>
+                Locations::UserLocationStore.public_coordinates(
+                  map_user.id,
+                  51.5074,
+                  -0.1278
+                ).stringify_keys
             }
           }
         )

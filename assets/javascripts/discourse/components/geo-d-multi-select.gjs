@@ -322,11 +322,13 @@ export default class GeoDMultiSelect extends Component {
           </div>
 
           <div class="geo-d-multi-select-trigger__actions">
-            <DButton
-              @icon="bullseye"
-              class="btn btn-default location-current-btn"
-              @action={{this.useCurrentLocation}}
-            />
+            {{#unless @hideCurrentLocationButton}}
+              <DButton
+                @icon="bullseye"
+                class="btn btn-default location-current-btn"
+                @action={{this.useCurrentLocation}}
+              />
+            {{/unless}}
             <DButton
               @icon="angle-down"
               class="d-multi-select-trigger__expand-btn btn-transparent"

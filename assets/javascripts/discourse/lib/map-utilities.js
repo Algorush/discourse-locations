@@ -212,6 +212,16 @@ const addCircleMarkersToMap = function (rawCircleMarkers, map, context) {
   });
 };
 
+const addRadiusCircleToMap = function (map, lat, lon, radiusKm) {
+  return L.circle([lat, lon], {
+    color: "#2684ff",
+    fillColor: "#2684ff",
+    fillOpacity: 0.12,
+    radius: radiusKm * 1000,
+    weight: 2,
+  }).addTo(map);
+};
+
 const addMarkersToMap = function (
   rawMarkers,
   map,
@@ -242,4 +252,10 @@ const addMarkersToMap = function (
   return markers;
 };
 
-export { generateMap, setupMap, addMarkersToMap, addCircleMarkersToMap };
+export {
+  generateMap,
+  setupMap,
+  addMarkersToMap,
+  addCircleMarkersToMap,
+  addRadiusCircleToMap,
+};
